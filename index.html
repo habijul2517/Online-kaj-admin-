@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Panel</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #121212;
+      color: #fff;
+      padding: 20px;
+    }
+    h2 {
+      margin-top: 30px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 20px;
+    }
+    th, td {
+      border: 1px solid #555;
+      padding: 8px;
+      text-align: center;
+    }
+    th {
+      background-color: #1f1f1f;
+    }
+    button {
+      padding: 5px 10px;
+      margin: 2px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    button:hover {
+      opacity: 0.9;
+    }
+  </style>
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+</head>
+<body>
+  <h1>📊 Admin Panel</h1>
+  <h1>🫦 online kaj🫦</h1>
+  <h2>📈 Stats</h2>
+  <p>Total Users: <span id="totalUsers">Loading...</span></p>
+  <p>Total Balance: <span id="totalBalance">Loading...</span></p>
+  <p>Today Ad Views: <span id="todayViews">Loading...</span></p>
+  <p>Yesterday Ad Views: <span id="yesterdayViews">Loading...</span></p>
+  <p>Last 7 Days Views: <span id="weekViews">Loading...</span></p>
+
+  <h2>👥 User Table</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>User ID</th>
+        <th>Balance</th>
+        <th>Ads Watched Today</th>
+        <th>Total Ads</th>
+        <th>Referrals</th>
+      </tr>
+    </thead>
+    <tbody id="userTableBody"></tbody>
+  </table>
+
+  <h2>💸 Withdraw Requests</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>User ID</th>
+        <th>Number</th>
+        <th>Amount</th>
+        <th>Time</th>
+        <th>Status</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="withdrawTableBody"></tbody>
+  </table>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyABPV6Ilx9G-5YLp5bk6YLyJ8uVcLm8fus",
+      authDomain: "azbot-a5066.firebaseapp.com",
+      databaseURL: "https://azbot-a5066-default-rtdb.firebaseio.com",
+      projectId: "azbot-a5066",
+      appId: "1:850012640650:android:34dc3e9ea6a60138392473"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const totalUsersEl = document.getElementById("totalUsers");
+    const totalBalanceEl = document.getElementById("totalBalance");
+    const todayViewsEl = document.getElementById("todayViews");
+    const yesterdayViewsEl = document.getElementById("yesterdayViews");
+    const weekViewsEl = document.getElementById("weekViews");
+    const userTableBody = document.getElementById("userTableBody");
+    const withdrawTableBody = document.getElementById("withdrawTableBody");
+
+    const today = new Date().toISOString().split("T")[0];
+    const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+    const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
+
+    db.ref("users").once("value").then(snapshot => {
+      let totalUsers = 0;
+      let totalBalance = 0;
+      let todayViews = 0;
+      let yesterdayViews = 0;
+      let weekViews = 0;
+
+      snapshot.forEach(userSnap => {
+        totalUsers++;
+        const data = userSnap.val();
+        totalBalance += data.balance || 0;
+
+        const lastAdDate = data.lastAdDate || "";
+        const adsToday = data.adsWatchedToday || 0;
+        const totalAds = data.adsThisWeek || 0;
+
+        if (lastAdDate === today) todayViews += adsToday;
+        if (lastAdDate === yesterday) yesterdayViews += adsToday;
+        if (new Date(lastAdDate) >= sevenDaysAgo) weekViews += adsToday;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${userSnap.key}</td>
+          <td>${data.balance || 0} ৳</td>
+          <td>${adsToday}</td>
+          <td>${totalAds || 0}</td>
+          <td>${data.refCommission || 0} ৳</td>
+        `;
+        userTableBody.appendChild(tr);
+      });
+
+      totalUsersEl.textContent = totalUsers;
+      totalBalanceEl.textContent = totalBalance.toFixed(2) + " ৳";
+      todayViewsEl.textContent = todayViews;
+      yesterdayViewsEl.textContent = yesterdayViews;
+      weekViewsEl.textContent = weekViews;
+    });
+
+    function loadWithdrawRequests() {
+      db.ref("withdrawRequests").once("value").then(snapshot => {
+        snapshot.forEach(reqSnap => {
+          const reqId = reqSnap.key;
+          const data = reqSnap.val();
+
+          const row = document.createElement("tr");
+          row.innerHTML = `
+            <td>${data.userId}</td>
+            <td>${data.number}</td>
+            <td>${data.amount} ৳</td>
+            <td>${data.time || "N/A"}</td>
+            <td id="status-${reqId}">${data.status}</td>
+            <td>
+              <button onclick="updateWithdrawStatus('${reqId}', 'approved')">✅ Approve</button>
+              <button onclick="updateWithdrawStatus('${reqId}', 'rejected')">❌ Reject</button>
+            </td>
+          `;
+          withdrawTableBody.appendChild(row);
+        });
+      });
+    }
+
+    function updateWithdrawStatus(requestId, newStatus) {
+      db.ref("withdrawRequests/" + requestId).update({
+        status: newStatus
+      }).then(() => {
+        document.getElementById("status-" + requestId).innerText = newStatus;
+        alert("Withdraw status updated to: " + newStatus);
+      });
+    }
+
+    loadWithdrawRequests();
+  </script>
+</body>
+</html>
